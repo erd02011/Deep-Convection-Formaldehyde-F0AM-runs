@@ -1,16 +1,19 @@
+% SUPPLEMENTARY CODE: F0AM model setup for DCOTSS steady-state run
+% This shared version is intended to document the model setup used in the study.
+% Required observational data files, F0AM, and project-specific MATLAB functions
+% are not included; see README.md for dependencies and run notes and main text .
 
-% Box model setup to get steady state concentrations.
-
+%20261204 initial file upload
 
 clear all %helps with memory
 
-workingDir = '';%fileparts(mfilename('fullpath'));
-makeplots = 1;
+workingDir = fullfile(fileparts(mfilename('fullpath')), 'output'); % Portable output folder
+if ~exist(workingDir, 'dir'); mkdir(workingDir); end
+
+makeplots = 1; %flag to plot stuff
 %% LOAD DATA
 
-%if 0
-% get it
-runName = 'VOC_DC3_calc_min';
+runName = 'SSVOC_DC3_calc';
 theDate = '20220529';
 file_awas = ['DCOTSS-AWAS_ER2_',theDate,'_R0.ict'];
 file_cafe = ['DCOTSS-CAFE-CH2O_ER2_',theDate,'_R0.ict'];
@@ -38,9 +41,7 @@ for i = 1:length(flds)
     D.(flds{i})= BinAvg(x2avg,D.(flds{i}),10);
 end
 
-
-
-
+%add HUPCRS file. Need to do this way for gaps in data
 Dhup = ICARTTreader(file_hupcrs);
 flds = fields(Dhup);
 for i = 2:length(flds)
@@ -48,30 +49,25 @@ for i = 2:length(flds)
     D.(flds{i})= interp1(Dhup.Time_Start(xx),Dhup.(flds{i})(xx),D.TIME_START);
 end
 
-
+%new structure with all data averaged to AWAS sample window
 Dwas = ICARTTreader(file_awas);
 flds = fields(D);
 for i = 2:length(flds)
-    %for j = 1:length(Dwas.TIME_START)
-        %xx = find(D.TIME_START>=Dwas.TIME_START(j) & D.TIME_START<=Dwas.TIME_STOP(j));
-        %Dwas.(flds{i})(j) = nanmean(D.(flds{i})(xx));
         Dwas.(flds{i})= BinAvg(D.TIME_START,D.(flds{i}),[Dwas.TIME_START,Dwas.TIME_STOP]);
-    %end
 end
 D = Dwas;
 
-
-
+%load in calculated J-values
 infon = ncinfo(file_jvalues);
 for i = 1:length(infon.Variables)
     J.(['J',num2str(i)]) = ncread(file_jvalues,infon.Variables(i).Name);
 end
 
+%add J-values to common time based in main data structure
 flds = fields(J);
 for i = 2:length(flds)
     D.(flds{i}) = interp1(J.J2,J.(flds{i}),D.TIME_MID);
 end
-
 
 
 flds = fields(D);
@@ -79,6 +75,9 @@ flds = fields(D);
 required = {'J11','J21','T_MMS','P_MMS','HHH_H2O',...
     'O3_ROZE','NO2_CANOE',...
     'CO_HUP','CH4_HUP','CH2O_CAFE','iPentane_AWAS'};
+
+%dealing with weirdness when data is negative, so just rewrite to make
+%super small
 D.CH2O_CAFE(D.CH2O_CAFE<0) = 10;
 D.iPentane_AWAS(D.iPentane_AWAS<=0) = 0.00001;
 
@@ -93,7 +92,6 @@ D = structfun(@(x) x(i),D,'UniformOutput',0);
 disp(['Total valid points is ' num2str(sum(i))])
 
 save(fullfile(workingDir,[runName,'.mat']),'D');
-
 
 %% SOLAR PARAMETERS
 doy = date2doy(datenum(theDate,'yyyymmdd'));
@@ -121,7 +119,6 @@ Met = {...
 
     % photolysis
     'jcorr'         {'J1','J4'}
-    %     'SZA'           D.Solar_Zenith_Angle
     'ALT'           D.G_ALT_MMS;
     'O3col'         D.J8;
     'albedo'        D.J5;
@@ -152,19 +149,15 @@ Met = {...
     };
 
 %% CHEMICAL CONCENTRATIONS
+
+%load fits for calculating additional HCHO precursor VOCs
 load('VOCDC3fits.mat')
 
-%uncertainty bounds test for calculated VOCs
- % ci = predint(methanol,D.iPentane_AWAS,0.95,'observation','on');D.CH3OH_calc = ci(:,1);D.CH3OH_calc(isnan(D.CH3OH_calc) | D.CH3OH_calc<0)=0;
- % ci = predint(acetaldehyde,D.iPentane_AWAS,0.95,'observation','on');D.CH3CHO_calc = ci(:,1);D.CH3CHO_calc(isnan(D.CH3CHO_calc) | D.CH3CHO_calc<0)=0;
- % ci = predint(isoprene,D.iPentane_AWAS,0.95,'observation','on');D.Isoprene_calc = ci(:,1);D.Isoprene_calc(isnan(D.Isoprene_calc) | D.Isoprene_calc<0)=0;
- % ci = predint(acetone,D.iPentane_AWAS,0.95,'observation','on');D.Acetone_calc = ci(:,1);D.Acetone_calc(isnan(D.Acetone_calc) | D.Acetone_calc<0)=0;
-
+%calculate the additional VOCs. handle NANs and negative concentrations
 D.CH3OH_calc = methanol(D.iPentane_AWAS);D.CH3OH_calc(isnan(D.CH3OH_calc) | D.CH3OH_calc<0)=0;
 D.CH3CHO_calc = acetaldehyde(D.iPentane_AWAS);D.CH3CHO_calc(isnan(D.CH3CHO_calc) | D.CH3CHO_calc<0)=0;
 D.Isoprene_calc = isoprene(D.iPentane_AWAS);D.Isoprene_calc(isnan(D.Isoprene_calc) | D.Isoprene_calc<0)=0;
 D.Acetone_calc = acetone(D.iPentane_AWAS);D.Acetone_calc(isnan(D.Acetone_calc) | D.Acetone_calc<0)=0;
-D.C2H5OH_calc = ethanol(D.iPentane_AWAS);D.CH3OH_calc(isnan(D.CH3OH_calc) | D.CH3OH_calc<0)=0;
 
 InitConc = {...
     %   names               conc(ppb)               HoldMe
@@ -177,7 +170,6 @@ InitConc = {...
     'OH'        .01/100                            0
     'HO2'       .01                             0
     
-   
 
     'NO'        D.NO2_CANOE*2/1000                   0
     'NO2'       D.NO2_CANOE/1000                        1
@@ -204,11 +196,12 @@ InitConc = {...
     'IC4H10'    D.iButane_AWAS/1000              1
     'NC5H12'    D.nPentane_AWAS/1000             1
     'IC5H12'    D.iPentane_AWAS/1000             1
-    'NC6H14'    D.nHexane_AWAS/1000              1
-   
+    'NC6H14'    D.nHexane_AWAS/1000              
+
+
 
     % ALKENES/YNES
-    
+  
     'C2H2'      D.Ethyne_AWAS/1000               1
     
 
@@ -218,22 +211,17 @@ InitConc = {...
 
 
     'BENZENE'   D.Benzene_AWAS/1000           1
-    
-
-   
-
 
 
     % TERPENES
     'C5H8'      D.Isoprene_calc/1000             1
-    
-
+  
 
     % ALDEHYDES
     'CH3CHO'     D.CH3CHO_calc/1000           1
 
     'HCHO'  D.CH2O_CAFE/1000                    0
-    
+   
     % KETONES
     'CH3COCH3'  D.Acetone_calc/1000         1
 
@@ -268,10 +256,7 @@ ChemFiles = {...
     'CH4_O1D';...
     'HO2NO2_hv';...
     'CH3O2_OH';...
-    %     'Slow_PAA_OH';...
-    'k_AlkanesOH_JPL2020';...
-    %     'Halogens_MECCA';...
-    % 'C3H4_OH';
+    'k_AlkanesOH_JPL2020';... %revised reaction scheme for OH + alkanes from JPL 2020
     };
 
 %% DILUTION CONCENTRATIONS
@@ -301,9 +286,6 @@ S = F0AM_ModelCore(Met,InitConc,ChemFiles,BkgdConc,ModelOptions,SolarParam);
 
 if makeplots
 
-    %%%%% GET SPECIES NAMES FOR PLOTTING %%%%%
-    % this is only necessary because this example includes multiple mechanisms.
-
 
     %%%%% J-VALUE SCALING %%%%%
     figure
@@ -311,11 +293,10 @@ if makeplots
     xlabel('UTC seconds of day')
     ylabel('Value')
     legend('jcorr','Alt (km)')
-    % The scaling factor is around 0.7, highlighting the importance of getting your J-values right.
-
+    
     %%%%% FORMALDEHYDE PRODUCTION/LOSS %%%%%
     % now lets see how we did with formaldehyde concentrations
-    % some under-prediction is expected, since we only integrated for 1 day.
+    % some under-prediction is expected
 
     figure;
     PlotConc('HCHO',S)
@@ -330,7 +311,7 @@ if makeplots
     hold on
     plot(D.TIME_MID./3600,(D.NO2_CANOE)./1000,'r-',...
         D.TIME_MID./3600,D.G_ALT_MMS./20000,'k--')
-    legend('Mod','Obs','Alt (km)/20')
+    legend('Mod','Obs (NO2)','Alt (km)/20')
 
     figure;
     scatter(D.CH2O_CAFE./1000,S.Conc.HCHO,36,log10(D.NO2_CANOE),'fill','MarkerEdgeColor','k')
@@ -338,7 +319,7 @@ if makeplots
     xlabel('HCHO Obs (ppbv)')
     ylabel('HCHO Mod (ppbv)')
     c = colorbar('location','south');
-    title(c,'log(NOx (ppbv))')
+    title(c,'log(NO2 (ppbv))')
 
     % Now let's look at sources and sinks of HCHO.
     % Note that radicals increase substantially in the plume.

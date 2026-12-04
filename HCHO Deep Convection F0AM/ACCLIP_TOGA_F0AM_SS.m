@@ -1,16 +1,22 @@
-% Box model setup to get steady state concentrations.
+% SUPPLEMENTARY CODE: F0AM model setup for ACCLIP steady-state run GV case
+% This shared version is intended to document the model setup used in the study.
+% Required observational data files, F0AM, and project-specific MATLAB functions
+% are not included; see README.md for dependencies and run notes and main text .
 
+%20261204 initial file upload
 
 clear all %helps with memory
 
-workingDir = '';
-makeplots = 1;
+workingDir = fullfile(fileparts(mfilename('fullpath')), 'output'); % Portable output folder
+if ~exist(workingDir, 'dir'); mkdir(workingDir); end
+
+makeplots = 1; %flag to plot stuff
 %% LOAD DATA
 
 %if 0
 % get it
 theDate = '20220819';
-runName = 'GV_SS_onlycalcVOC';
+runName = 'GV_SS';
 filechem = 'ACCLIP-TOGA_GV_20220819_R0_rf08.ict';
 file_ci = 'ACCLIP_Convective-Influence_GV_20220819_R1_RF08.ict';
 %delete([fldr,'.DS_Store']);
@@ -27,7 +33,7 @@ end
 D.TVIR = D.TVIR + 273.15; %Celcius to Kelvin
 required = {'jO3_O2_O1D_HARP','jNO2_NO_O3P_HARP','TVIR','PSXC','H2O_AERODYNE',...
     'O3_ppbv','NO_pptv','NO2_pptv',...
-    'CO_PICARRO','Methane_PICARRO','CH2O_TOGA'};
+    'CO_AERODYNE','Methane_PICARRO','CH2O_TOGA'};
 i1 = true(size(D.Start_Time_UTC));
 for j = 1:length(required)
     i1 = i1 & ~isnan(D.(required{j})) & D.(required{j})>0;
@@ -54,7 +60,7 @@ SolarParam.lat          = D.GGLAT; %degrees, range -90:90
 SolarParam.lon          = D.GGLON; %degrees, range -180:180
 SolarParam.alt          = D.GGALT; %meters
 SolarParam.startTime    = [2022*o month*o day*o 0*o 0*o D.Start_Time_UTC]; %year month day hour min sec
-SolarParam.nDays        = 1; %integer. Set to 1 for example, but should probably be longer (3 days or more) to reach steady state
+SolarParam.nDays        = 3; %integer. Set to 1 for example, but should probably be longer (3 days or more) to reach steady state
 SolarParam.resetConcDaily = 0; %flag for reinitializing to InitConc every 24 hours
 
 %% METEOROLOGY
@@ -63,11 +69,10 @@ Met = {...
     'T'         D.TVIR;
     'P'         D.PSXC
     'H2O'       D.H2O_AERODYNE/1e6.*NumberDensity(D.PSXC,D.TVIR)
-    'kdil'      0.2/86400
+    'kdil'      0.5/86400
 
     % photolysis
     'jcorr'         {'J1','J4'}
-   
     'ALT'           D.GGALT
     'O3col'         300
     'albedo'        0.05
@@ -124,18 +129,17 @@ InitConc = {...
     %   names               conc(ppb)               HoldMe
 
     % INORGANICS
-    'CO'        D.CO_PICARRO                      1
+    'CO'        D.CO_AERODYNE                      1
     'CH4'       D.Methane_PICARRO                 1
     'H2'        550                             1
     'O3'        D.O3_ppbv                       1
     'OH'        .01/100                            0
     'HO2'       .01                             0
-    %'HO2NO2'    D.HO2NO2_GTCIMS                    1
+   
 
     'NO'        D.NO_pptv/1000                   0
     'NO2'       D.NO2_pptv/1000                        0
-    %'HNO3'      D.HNO3_GTCIMS/1000                 1
-    %
+   
     %     % Nitrates
     'CH3NO3'    D.MeONO2_TOGA/1000               1
     'C2H5NO3'   D.EthONO2_TOGA/1000              1
@@ -148,9 +152,9 @@ InitConc = {...
 
 
     %     % sulfur
-    
+   
     'DMS'       D.DMS_AWAS/1000                  1
-    
+    %
     % %     % ALKANES
     'C2H6'      D.Ethane_AWAS/1000               1
     'C3H8'      D.Propane_AWAS/1000              1
@@ -178,6 +182,7 @@ InitConc = {...
     % AROMATICS
 
 
+
     'BENZENE'   D.Benzene_TOGA/1000           1
     'TOLUENE'   D.Toluene_TOGA/1000            1
     'EBENZ'     D.EthBenzene_TOGA/1000           1
@@ -188,9 +193,9 @@ InitConc = {...
 
 
     % TERPENES
-   'C5H8'      D.Isoprene_TOGA/1000             1
-   'APINENE'   D.aPinene_TOGA/1000             1
-   'BPINENE'   D.bPineneAndMyrcene_TOGA/1000      1   %not partitioned
+    'C5H8'      D.Isoprene_TOGA/1000             1
+    'APINENE'   D.aPinene_TOGA/1000             1
+    'BPINENE'   D.bPineneAndMyrcene_TOGA/1000      1   %not partitioned
 
 
     % ALDEHYDES
@@ -201,9 +206,8 @@ InitConc = {...
     'ACR'       D.Acrolein_TOGA/1000            1
     'C4ALDB'    D.x2Butenals_TOGA/1000               1  %MCM ONLY HAD TRANS FORM
     'HCHO'  D.CH2O_TOGA/1000                    0
-            'HCHO'      D.CH2O_TOGA/1000
-        'MGLYOX'    D.CH3COCHO_ACES_ppbv            1
-        'GLYOX'     D.CHOCHO_ACES_ppbv              1
+         'MGLYOX'    D.CH3COCHO_ACES_ppbv            1
+         'GLYOX'     D.CHOCHO_ACES_ppbv              1
 
     % KETONES
     'CH3COCH3'  D.Acetone_TOGA/1000         1
@@ -217,29 +221,22 @@ InitConc = {...
     'IPROPOL'   D.iPropanol_TOGA/1000       1
 
 
-    % ACIDS
-    'CH3CO3H'   D.PAA_CIT/1000              1
 
     % ESTERS, ETHERS
     'CH3OCHO'   D.MeFormate_TOGA/1000              1
     'METHACET'  D.MeAcetate_TOGA/1000              1
     'ETHACET'   D.EthAcetate_TOGA/1000              1
-         D.MePropionate_TOGA
     'MTBE'  D.MTBE_TOGA/1000              1
 
-     FURANS
+    % FURANS
     'FURAN'     D.Furan_TOGA/1000           1
     'M2F'       D.x2MeFuran_TOGA/1000       1
     'M3F'       D.x3MeFuran_TOGA/1000       1
 
-       
-
     % NITRILES
     'HCN'       D.HCN_TOGA/1000              1
 
-    % PEROXIDES
-    'H2O2'      D.H2O2_CIT/1000             1
-
+ 
     % SUNDRY
     'ETHOX'     D.EtO_TOGA/1000         1
 
@@ -269,10 +266,7 @@ ChemFiles = {...
     'CH4_O1D';...
     'HO2NO2_hv';...
     'CH3O2_OH';...
-    %     'Slow_PAA_OH';...
-    'k_AlkanesOH_JPL2020';...
-    %     'Halogens_MECCA';...
-    % 'C3H4_OH';
+    'k_AlkanesOH_JPL2020';...%revised reaction scheme for OH + alkanes from JPL 2020
     };
 
 %% DILUTION CONCENTRATIONS
@@ -288,7 +282,7 @@ BkgdConc = {...
 ModelOptions.Verbose        = 2;
 ModelOptions.EndPointsOnly  = 1;
 ModelOptions.LinkSteps      = 0;
-ModelOptions.IntTime        = 3600; %update time, seconds (for solar cycle)
+ModelOptions.IntTime        = 600; %update time, seconds (for solar cycle)
 ModelOptions.SavePath       = fullfile(workingDir,[runName, '_',theDate,'.mat']);
 ModelOptions.TimeStamp      = D.Start_Time_UTC;
 ModelOptions.GoParallel     = 0;
@@ -349,13 +343,13 @@ if makeplots
     % Methyl peroxy radical is clearly a major source, so let look at sources and sinks of that.
     % To simplify, let's just look at average values for in and out of plume, using CO as a tracer.
 
-    plume = D.CO_PICARRO>150;
+    plume = D.CO_AERODYNE>150;
     PlotRatesAvg('CH3O2',S,6,'sumEq',1,'unit','ppb_h','pts2avg',plume)
     title('Plume CH3O2 Rates')
     xlim([-0.2 0.2])
 
 
-    bkgd = D.CO_PICARRO<100 ;
+    bkgd = D.CO_AERODYNE<100 ;
     PlotRatesAvg('CH3O2',S,6,'sumEq',1,'unit','ppb_h','pts2avg',bkgd)
     title('Background CH3O2 Rates')
     xlim([-0.2 0.2])
@@ -364,38 +358,17 @@ if makeplots
     title('Plume CH3O Rates')
     xlim([-0.2 0.2])
 
-    plume = D.CO_PICARRO>150;
+    plume = D.CO_AERODYNE>150;
     PlotRatesAvg('CH3CO3',S,6,'sumEq',1,'unit','ppb_h','pts2avg',plume)
     title('Plume CH3CO3 Rates')
     xlim([-0.2 0.2])
 
 
-    bkgd = D.CO_PICARRO<100 ;
+    bkgd = D.CO_AERODYNE<100 ;
     PlotRatesAvg('CH3O',S,6,'sumEq',1,'unit','ppb_h','pts2avg',bkgd)
     title('Background CH3O Rates')
     xlim([-0.2 0.2])
 
 
 end %end makeplots if
-%% RO2 
-
-for i = 1:length(S.iRO2)
-C_RO2.(S.Cnames{S.iRO2(i)}) = S.Conc.(S.Cnames{S.iRO2(i)});
-end
-
-RO2_species = fields(C_RO2);
-cRO2 = struct2table(C_RO2);cRO2 = table2array(cRO2);
-
-[sum_RO2_sort isum_RO2] = sort(nansum(cRO2,1),'descend');
-
-sum_all = cumsum(sum_RO2_sort);
-prct_RO2 = sum_all./sum_all(end);
-
-most_important = isum_RO2(prct_RO2<=0.95);
-
-other = isum_RO2(prct_RO2>0.95);
-fRO2.species = RO2_species(most_important);
-fRO2.prct = prct_RO2(prct_RO2<=0.95)';
-fRO2 = struct2table(fRO2);
-
 

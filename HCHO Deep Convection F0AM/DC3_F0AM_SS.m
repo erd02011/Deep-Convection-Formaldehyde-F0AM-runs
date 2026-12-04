@@ -1,27 +1,25 @@
+% SUPPLEMENTARY CODE: F0AM model setup for DCOTSS steady-state run
+% This shared version is intended to document the model setup used in the study.
+% Required observational data files, F0AM, and project-specific MATLAB functions
+% are not included; see README.md for dependencies and run notes and main text .
 
-% Box model setup to get steady state concentrations.
-
+%20261204 initial file upload
 
 clear all %helps with memory
 
-workingDir = '/Users/edelaria/Documents/MATLAB/Data/CANOE/DCOTSS22/Analysis';%fileparts(mfilename('fullpath'));
-makeplots = 1;
+workingDir = fullfile(fileparts(mfilename('fullpath')), 'output'); % Portable output folder
+if ~exist(workingDir, 'dir'); mkdir(workingDir); end
+makeplots = 1; %flag to plot stuff
 %% LOAD DATA
 
-%if 0
-% get it
-runName = 'DC3_DC8_SS_relevant';
+runName = 'DC3_DC8_SS';
 theDate = '20120529';
-
-
 
 file_chem = ['dc3-mrgWAS-dc8_merge_',theDate,'_R10.ict'];
 %delete([fldr,'.DS_Store']);
 
 
 D = ICARTTreader(file_chem); %merge to WAS
-
-
 
 flds = fields(D);
 
@@ -40,6 +38,7 @@ disp(['Total valid points is ' num2str(sum(i))])
 
 save(fullfile(workingDir,[runName,'.mat']),'D');
 
+
 %% SOLAR PARAMETERS
 doy = date2doy(datenum(theDate,'yyyymmdd'));
 D.fdoy = doy + D.STARTTIME/86400;
@@ -52,8 +51,8 @@ o = ones(size(D.STARTTIME));
 SolarParam.lat          = D.GPS_LAT_MMS; %degrees, range -90:90
 SolarParam.lon          = D.GPS_LON_MMS; %degrees, range -180:180
 SolarParam.alt          = D.GPS_ALT_MMS.*1000; %kilometers
-SolarParam.startTime    = [2022*o month*o day*o 0*o 0*o D.STARTTIME]; %year month day hour min sec
-SolarParam.nDays        = 1; %integer. Set to 1 for example, but should probably be longer (3 days or more) to reach steady state
+SolarParam.startTime    = [2012*o month*o day*o 0*o 0*o D.STARTTIME]; %year month day hour min sec
+SolarParam.nDays        = 3; %integer. Set to 1 for example, but should probably be longer (3 days or more) to reach steady state
 SolarParam.resetConcDaily = 0; %flag for reinitializing to InitConc every 24 hours
 
 %% METEOROLOGY
@@ -65,8 +64,7 @@ Met = {...
     'kdil'      0.4/86400
 
     % photolysis
-    'jcorr'         1;
-    
+    'jcorr'         1; %not correcting here because some funkiness in the scaling at high SZA
     'ALT'           D.GPS_ALT_MMS;
     'O3col'         300;
     'albedo'        0.05;
@@ -160,7 +158,7 @@ InitConc = {...
     % KETONES
     'CH3COCH3'  D.AcetonePropanal_PTRMS        1
     'ACETOL'    D.Hydroxyacetone_CIT/1000        0
-    %'C2H5CHO'   D.AcetonePropanal_PTRMS./6           0
+    
     'MVK'       D.MVKMAC_PTRMS.*3./4                     0
     'MACR'      D.MVKMAC_PTRMS./4                     0
 
@@ -168,8 +166,6 @@ InitConc = {...
     % ALCOHOLS
     'CH3OH'     D.Methanol_PTRMS          1
   
-  
-   
     % organic peroxides
     'CH3CO3H'   D.PeroxyaceticAcid_CIT/1000              0
     'CH3OOH'     D.CH3OOH_CIT/1000                     0
@@ -209,10 +205,8 @@ ChemFiles = {...
     'CH4_O1D';...
     'HO2NO2_hv';...
     'CH3O2_OH';...
-    %     'Slow_PAA_OH';...
-    'k_AlkanesOH_JPL2020';...
-    %     'Halogens_MECCA';...
-    % 'C3H4_OH';
+    'k_AlkanesOH_JPL2020';...%revised reaction scheme for OH + alkanes from JPL 2020
+    
     };
 
 %% DILUTION CONCENTRATIONS
@@ -228,7 +222,7 @@ BkgdConc = {...
 ModelOptions.Verbose        = 2;
 ModelOptions.EndPointsOnly  = 1;
 ModelOptions.LinkSteps      = 0;
-ModelOptions.IntTime        = 3600; %update time, seconds (for solar cycle)
+ModelOptions.IntTime        = 600; %update time, seconds (for solar cycle)
 ModelOptions.SavePath       = fullfile(workingDir,[runName, '_',theDate,'.mat']);
 ModelOptions.TimeStamp      = D.STARTTIME;
 ModelOptions.GoParallel     = 1;
